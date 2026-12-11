@@ -1,0 +1,462 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="light">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Keep writing</title>
+<meta name="description" content="Minimalist writing app: keep typing or lose your text. Set a goal in minutes or words, and download your text when you reach it.">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 100 100%22><text y=%22.9em%22 font-size=%2290%22>🖋️</text></svg>">
+<style>
+:root {
+  --bg: #f3f1ec;
+  --text: #1f2321;
+  --muted: #6b716c;
+  --accent: #2f5d50;
+  --danger: #b4452f;
+  --track: #dcd8cf;
+  --overlay: #f3f1ec;
+  color-scheme: light;
+  box-sizing: border-box;
+  padding-top: env(safe-area-inset-top, 0px);
+  padding-bottom: env(safe-area-inset-bottom, 0px);
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: #161a18; --text: #e8e6df; --muted: #8f968f; --accent: #8fc1b0;
+    --danger: #e2806a; --track: #2a302d; --overlay: #161a18; color-scheme: dark;
+  }
+}
+:root[data-theme="dark"] {
+  --bg: #161a18; --text: #e8e6df; --muted: #8f968f; --accent: #8fc1b0;
+  --danger: #e2806a; --track: #2a302d; --overlay: #161a18; color-scheme: dark;
+}
+html { scroll-padding-top: env(safe-area-inset-top, 0px); height: 100%; }
+* { box-sizing: border-box; }
+body {
+  margin: 0; height: 100%; background: var(--bg); color: var(--text);
+  font-family: Georgia, "Iowan Old Style", "Times New Roman", serif;
+}
+.app { position: relative; height: 100%; display: flex; flex-direction: column; max-width: 46rem; margin: 0 auto; padding: 1.25rem 1.25rem 1rem; }
+header { display: flex; justify-content: space-between; align-items: baseline; gap: 1rem; color: var(--muted); font-size: .95rem; font-family: system-ui, sans-serif; }
+#words { font-variant-numeric: tabular-nums; }
+.goal { margin-bottom: 1rem; flex-wrap: wrap; }
+textarea {
+  flex: 1; width: 100%; resize: none; border: 0; outline: 0; background: transparent;
+  color: var(--text); font: inherit; font-size: 1.3rem; line-height: 1.7; padding: 0;
+}
+textarea::placeholder { color: var(--muted); }
+.hint { font-family: system-ui, sans-serif; font-size: .85rem; color: var(--muted); padding-top: .5rem; }
+
+.end {
+  position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center;
+  text-align: center; gap: .75rem; padding: 2rem; background: var(--overlay);
+  opacity: 0; visibility: hidden; pointer-events: none; transition: opacity .35s ease-out, visibility 0s linear .35s;
+}
+.end.show { opacity: 1; visibility: visible; pointer-events: auto; transition: opacity .35s ease-out; }
+.end h1 { margin: 0; font-size: 2rem; font-weight: 600; }
+.end p { margin: 0; color: var(--muted); font-family: system-ui, sans-serif; }
+.actions { display: flex; gap: .75rem; margin-top: 1rem; flex-wrap: wrap; justify-content: center; }
+button {
+  font: inherit; font-family: system-ui, sans-serif; font-size: .95rem; cursor: pointer;
+  padding: .6rem 1.1rem; border-radius: 8px; border: 1px solid var(--accent);
+  background: var(--accent); color: var(--bg);
+}
+button.ghost { background: transparent; color: var(--accent); }
+button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.goal { display: flex; align-items: center; gap: .5rem; font-family: system-ui, sans-serif; font-size: .95rem; color: var(--muted); margin-top: .5rem; }
+.goal input { width: 4.5rem; font: inherit; color: var(--text); background: transparent; border: 1px solid var(--track); border-radius: 6px; padding: .3rem .5rem; }
+.goal input:disabled { opacity: .5; }
+.goal select { font: inherit; color: var(--text); background: var(--bg); border: 1px solid var(--track); border-radius: 6px; padding: .3rem .4rem; }
+.goal select:disabled { opacity: .5; }
+.goalbar { position: fixed; top: 0; left: 0; right: 0; z-index: 20; padding-top: env(safe-area-inset-top, 0px); background: var(--bg); }
+.gtrack { height: 6px; background: var(--track); }
+.gtrack > i { display: block; height: 100%; width: 100%; background: var(--accent); transform: scaleX(0); transform-origin: left; }
+.saved { width: min(100%, 40rem); max-height: 40vh; overflow: auto; text-align: left; white-space: pre-wrap; padding: 1rem; font-size: 1.05rem; line-height: 1.6; margin-top: .5rem; user-select: text; }
+[hidden] { display: none !important; }
+.themebtn { margin-left: auto; padding: .3rem .7rem; font-size: .85rem; background: transparent; color: var(--accent); }
+.themebtn + .themebtn { margin-left: 0; }
+.writing .goal > :not(#theme):not(#full) { visibility: hidden; }
+.glitch { position: fixed; inset: 0; z-index: 15; pointer-events: none; opacity: 0; background: repeating-linear-gradient(0deg, rgba(0,0,0,.28) 0 1px, transparent 1px 3px); }
+.gslice { position: fixed; left: 0; right: 0; z-index: 16; pointer-events: none; opacity: 0; background: var(--danger); mix-blend-mode: difference; }
+@media (prefers-reduced-motion: reduce) { .end { transition-duration: .3s; } }
+</style>
+</head>
+<body>
+<div class="goalbar" aria-hidden="true"><div class="gtrack"><i id="gfill"></i></div></div>
+<div class="glitch" id="glitch" aria-hidden="true"></div>
+<div class="gslice" id="gslice" aria-hidden="true"></div>
+<main class="app">
+  <header>
+    <span data-i18n="title">Keep writing</span>
+    <span id="words">0 words</span>
+  </header>
+  <div class="goal"><label for="goal" data-i18n="goal">Goal</label><input id="goal" type="number" min="1" max="60" value="5" inputmode="numeric"><select id="mode" aria-label="Goal type"><option value="min" data-i18n="optMin">minutes</option><option value="words" data-i18n="optWords">words</option></select><button id="theme" class="themebtn" type="button" aria-label="Dark theme" title="Dark theme">🌙</button><button id="lang" class="themebtn" type="button">Español</button><button id="full" class="themebtn" type="button">Full screen</button></div>
+  <textarea id="text" placeholder="Start writing. If you stop for 6 seconds, the session ends." autofocus spellcheck="false"></textarea>
+  <div class="hint" id="hint">The timer starts with your first keystroke.</div>
+
+  <section class="end" id="end" aria-live="polite">
+    <h1 id="endTitle">Session over</h1>
+    <p id="summary"></p>
+    <div class="saved" id="saved" hidden></div>
+    <div class="actions">
+      <button id="copy" hidden>Copy text</button>
+      <button id="dl" hidden>Download .txt</button>
+      <button id="again" class="ghost" data-i18n="again">New session</button>
+    </div>
+  </section>
+</main>
+
+<script>
+(function () {
+  var LIMIT = 6000;
+  var T = {
+    en: {
+      title: 'Keep writing', words1: 'word', wordsN: 'words', goal: 'Goal', optMin: 'minutes', optWords: 'words',
+      goalType: 'Goal type', themeLight: 'Light theme', themeDark: 'Dark theme', langBtn: 'Español', full: 'Full screen', exitFull: 'Exit full screen', dl: 'Download .txt', dlDone: 'Downloaded',
+      placeholder: 'Start writing. If you stop for 6 seconds, the session ends.',
+      hintIdle: 'The timer starts with your first keystroke.', hintTyping: 'Keep writing.',
+      over: 'Session over', done: 'Goal reached', again: 'New session', copy: 'Copy text', copied: 'Text copied',
+      manual: 'Text selected: copy it with Ctrl+C', wrote1: 'word written', wroteN: 'words written',
+      lost: 'You stopped before reaching your goal and the text was lost.',
+      kept: 'Copy your text before starting another session.', 'in': 'in', inMin1: 'minute', inMinN: 'minutes'
+    },
+    es: {
+      title: 'Escribe sin parar', words1: 'palabra', wordsN: 'palabras', goal: 'Meta', optMin: 'minutos', optWords: 'palabras',
+      goalType: 'Tipo de meta', themeLight: 'Tema claro', themeDark: 'Tema oscuro', langBtn: 'English', full: 'Pantalla completa', exitFull: 'Salir de pantalla completa', dl: 'Descargar .txt', dlDone: 'Descargado',
+      placeholder: 'Empieza a escribir. Si te detienes 6 segundos, la sesión termina.',
+      hintIdle: 'El contador arranca con la primera tecla.', hintTyping: 'Sigue escribiendo.',
+      over: 'Sesión terminada', done: 'Meta cumplida', again: 'Nueva sesión', copy: 'Copiar texto', copied: 'Texto copiado',
+      manual: 'Texto seleccionado: cópialo con Ctrl+C', wrote1: 'palabra escrita', wroteN: 'palabras escritas',
+      lost: 'Te detuviste antes de cumplir la meta y el texto se ha perdido.',
+      kept: 'Copia tu texto antes de empezar otra sesión.', 'in': 'en', inMin1: 'minuto', inMinN: 'minutos'
+    }
+  };
+  var lang = 'en';
+  try {
+    var sl = localStorage.getItem('lang');
+    if (sl === 'es' || sl === 'en') lang = sl;
+  } catch (e) {}
+  function t(k) { return T[lang][k]; }
+  var ta = document.getElementById('text');
+  var words = document.getElementById('words');
+  var hint = document.getElementById('hint');
+  var end = document.getElementById('end');
+  var summary = document.getElementById('summary');
+  var againBtn = document.getElementById('again');
+  var goalInput = document.getElementById('goal');
+  var gfill = document.getElementById('gfill');
+  var endTitle = document.getElementById('endTitle');
+  var saved = document.getElementById('saved');
+  var copyBtn = document.getElementById('copy');
+  var raf = null, lastKey = 0, startTime = 0, goalMs = 300000, running = false, shown = '';
+
+  var modeSel = document.getElementById('mode');
+  var byWords = false, goalN = 0, curWords = 0;
+
+  function goalValue() {
+    var v = parseInt(goalInput.value, 10);
+    var max = modeSel.value === 'words' ? 10000 : 60;
+    if (isNaN(v) || v < 1) v = 1;
+    if (v > max) v = max;
+    return v;
+  }
+  modeSel.addEventListener('change', function () {
+    var w = modeSel.value === 'words';
+    goalInput.max = w ? 10000 : 60;
+    goalInput.value = w ? 100 : 5;
+  });
+  function setProgress(p) {
+    gfill.style.transform = 'scaleX(' + Math.min(1, Math.max(0, p)) + ')';
+  }
+
+  var hintKey = 'hintIdle', endState = null, endN = 0, endMins = 0, copyState = 'copy';
+  var langBtn = document.getElementById('lang');
+
+  function renderWords() {
+    words.textContent = curWords + ' ' + (curWords === 1 ? t('words1') : t('wordsN'));
+  }
+  function setHint(k) {
+    hintKey = k;
+    hint.textContent = t(k);
+  }
+  function renderEnd() {
+    copyBtn.textContent = t(copyState);
+    dlBtn.textContent = t(dlState);
+    if (!endState) return;
+    var w = endN === 1 ? t('wrote1') : t('wroteN');
+    if (endState === 'fail') {
+      endTitle.textContent = t('over');
+      summary.textContent = endN + ' ' + w + '. ' + t('lost');
+    } else {
+      endTitle.textContent = t('done');
+      var tm = endMins ? ' ' + t('in') + ' ' + endMins + ' ' + (endMins === 1 ? t('inMin1') : t('inMinN')) : '';
+      summary.textContent = endN + ' ' + w + tm + '. ' + t('kept');
+    }
+  }
+  function applyLang() {
+    document.documentElement.lang = lang;
+    document.title = t('title');
+    var a = document.querySelectorAll('[data-i18n]');
+    for (var i = 0; i < a.length; i++) a[i].textContent = t(a[i].getAttribute('data-i18n'));
+    ta.placeholder = t('placeholder');
+    modeSel.setAttribute('aria-label', t('goalType'));
+    langBtn.textContent = t('langBtn');
+    renderWords();
+    setHint(hintKey);
+    renderEnd();
+    paintTheme();
+    paintFull();
+  }
+  langBtn.addEventListener('mousedown', function (e) { e.preventDefault(); });
+  langBtn.addEventListener('click', function () {
+    lang = lang === 'en' ? 'es' : 'en';
+    try { localStorage.setItem('lang', lang); } catch (e) {}
+    applyLang();
+  });
+
+  var dlBtn = document.getElementById('dl');
+  var dlState = 'dl';
+  var downloads = {
+    save: function (o) {
+      return new Promise(function (res, rej) {
+        try {
+          var b = new Blob([o.data], { type: 'text/plain;charset=utf-8' });
+          var u = URL.createObjectURL(b);
+          var a = document.createElement('a');
+          a.href = u;
+          a.download = o.filename;
+          document.body.appendChild(a);
+          a.click();
+          a.remove();
+          setTimeout(function () { URL.revokeObjectURL(u); }, 1000);
+          res({ status: 'saved' });
+        } catch (e) { rej({ code: 'unavailable' }); }
+      });
+    }
+  };
+  dlBtn.addEventListener('click', function () {
+    if (!downloads) return;
+    var d = new Date();
+    var pad = function (n) { return (n < 10 ? '0' : '') + n; };
+    var name = (lang === 'es' ? 'escribe-sin-parar-' : 'keep-writing-') + d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate()) + '.txt';
+    downloads.save({ filename: name, data: saved.textContent }).then(function () {
+      dlState = 'dlDone';
+      renderEnd();
+    }, function (err) {
+      var c = err && err.code;
+      if (c === 'unavailable' || c === 'host_unavailable' || c === 'not_granted' || c === 'capability_disabled' || c === 'capability_removed') dlBtn.hidden = true;
+    });
+  });
+
+  var fullBtn = document.getElementById('full');
+  var fsRoot = document.documentElement;
+  function inFull() { return !!(document.fullscreenElement || document.webkitFullscreenElement); }
+  function paintFull() { fullBtn.textContent = inFull() ? t('exitFull') : t('full'); }
+  if (!(document.fullscreenEnabled || document.webkitFullscreenEnabled)) fullBtn.hidden = true;
+  fullBtn.addEventListener('mousedown', function (e) { e.preventDefault(); });
+  fullBtn.addEventListener('click', function () {
+    try {
+      if (inFull()) {
+        (document.exitFullscreen || document.webkitExitFullscreen).call(document);
+      } else {
+        var req = fsRoot.requestFullscreen || fsRoot.webkitRequestFullscreen;
+        var p = req.call(fsRoot);
+        if (p && p.catch) p.catch(function () { fullBtn.hidden = true; });
+      }
+    } catch (e) { fullBtn.hidden = true; }
+  });
+  document.addEventListener('fullscreenchange', paintFull);
+  document.addEventListener('webkitfullscreenchange', paintFull);
+
+  var root = document.documentElement;
+  var themeBtn = document.getElementById('theme');
+  var mq = window.matchMedia ? window.matchMedia('(prefers-color-scheme: dark)') : null;
+
+  function isDark() {
+    var t = root.getAttribute('data-theme');
+    if (t) return t === 'dark';
+    return !!(mq && mq.matches);
+  }
+  function paintTheme() {
+    var dark = isDark();
+    var label = dark ? t('themeLight') : t('themeDark');
+    themeBtn.textContent = dark ? '☀️' : '🌙';
+    themeBtn.setAttribute('aria-label', label);
+    themeBtn.title = label;
+  }
+  try {
+    var savedTheme = localStorage.getItem('tema');
+    if (savedTheme === 'light' || savedTheme === 'dark') root.setAttribute('data-theme', savedTheme);
+  } catch (e) {}
+  paintTheme();
+  themeBtn.addEventListener('mousedown', function (e) { e.preventDefault(); });
+  themeBtn.addEventListener('click', function () {
+    var next = isDark() ? 'light' : 'dark';
+    root.setAttribute('data-theme', next);
+    try { localStorage.setItem('tema', next); } catch (e) {}
+    paintTheme();
+  });
+  if (mq && mq.addEventListener) mq.addEventListener('change', paintTheme);
+
+  applyLang();
+
+  var app = document.querySelector('.app');
+  var gl = document.getElementById('glitch');
+  var gs = document.getElementById('gslice');
+  var calm = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  var glitching = false;
+
+  function glitch(i) {
+    glitching = true;
+    var d = (Math.random() < 0.5 ? -1 : 1) * i * 5;
+    var sh = d + 'px 0 rgba(255,40,80,.75), ' + (-d) + 'px 0 rgba(0,210,255,.75)';
+    ta.style.textShadow = sh;
+    words.style.textShadow = sh;
+    gl.style.opacity = (i * 0.5).toFixed(2);
+    if (calm) return;
+    if (Math.random() < i * 0.3) {
+      app.style.transform = 'translate(' + ((Math.random() - 0.5) * i * 14).toFixed(1) + 'px,' + ((Math.random() - 0.5) * i * 3).toFixed(1) + 'px) skewX(' + ((Math.random() - 0.5) * i * 6).toFixed(1) + 'deg)';
+    } else {
+      app.style.transform = '';
+    }
+    if (Math.random() < i * 0.4) {
+      gs.style.top = (Math.random() * 90).toFixed(0) + '%';
+      gs.style.height = (2 + Math.random() * 18 * i).toFixed(0) + 'px';
+      gs.style.opacity = (0.15 + Math.random() * 0.35 * i).toFixed(2);
+    } else {
+      gs.style.opacity = 0;
+    }
+  }
+
+  function clearGlitch() {
+    if (!glitching) return;
+    glitching = false;
+    ta.style.textShadow = '';
+    words.style.textShadow = '';
+    gl.style.opacity = 0;
+    gs.style.opacity = 0;
+    app.style.transform = '';
+  }
+
+  function count() {
+    var t = ta.value.trim();
+    return t ? t.split(/\s+/).length : 0;
+  }
+
+  function tick() {
+    var now = Date.now();
+    if (LIMIT - (now - lastKey) <= 0) { finish(); return; }
+    if (byWords) {
+      if (curWords >= goalN) { setProgress(1); success(); return; }
+      setProgress(curWords / goalN);
+    } else {
+      var goalLeft = goalMs - (now - startTime);
+      if (goalLeft <= 0) { setProgress(1); success(); return; }
+      setProgress(1 - goalLeft / goalMs);
+    }
+    var left = LIMIT - (now - lastKey);
+    if (left <= 0) { finish(); return; }
+    if (left < LIMIT - 2500) glitch(Math.pow((LIMIT - 2500 - left) / (LIMIT - 2500), 1.4)); else clearGlitch();
+    raf = requestAnimationFrame(tick);
+  }
+
+  function finish() {
+    clearGlitch();
+    document.body.classList.remove('writing');
+    running = false;
+    cancelAnimationFrame(raf);
+    var n = count();
+    ta.value = '';
+    ta.disabled = true;
+    endState = 'fail';
+    endN = n;
+    renderEnd();
+    saved.hidden = true;
+    copyBtn.hidden = true;
+    dlBtn.hidden = true;
+    goalInput.disabled = false;
+    modeSel.disabled = false;
+    end.classList.add('show');
+    setTimeout(function () { if (end.classList.contains('show')) againBtn.focus({ preventScroll: true }); }, 800);
+  }
+
+  function success() {
+    clearGlitch();
+    document.body.classList.remove('writing');
+    running = false;
+    cancelAnimationFrame(raf);
+    var n = count();
+    ta.disabled = true;
+    saved.textContent = ta.value;
+    saved.hidden = false;
+    copyBtn.hidden = false;
+    copyState = 'copy';
+    dlState = 'dl';
+    dlBtn.hidden = !downloads || !saved.textContent;
+    goalInput.disabled = false;
+    modeSel.disabled = false;
+    endState = 'ok';
+    endN = n;
+    endMins = byWords ? 0 : goalN;
+    renderEnd();
+    end.classList.add('show');
+    setTimeout(function () { if (end.classList.contains('show')) copyBtn.focus({ preventScroll: true }); }, 800);
+  }
+
+  copyBtn.addEventListener('click', function () {
+    var ok = function () { copyState = 'copied'; renderEnd(); };
+    var manual = function () {
+      var r = document.createRange();
+      r.selectNodeContents(saved);
+      var sel = window.getSelection();
+      sel.removeAllRanges();
+      sel.addRange(r);
+      copyState = 'manual';
+      renderEnd();
+    };
+    try {
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        navigator.clipboard.writeText(saved.textContent).then(ok, manual);
+      } else { manual(); }
+    } catch (e) { manual(); }
+  });
+
+  ta.addEventListener('input', function () {
+    curWords = count();
+    renderWords();
+    lastKey = Date.now();
+    setHint('hintTyping');
+    if (!running) {
+      running = true;
+      document.body.classList.add('writing');
+      byWords = modeSel.value === 'words';
+      goalN = goalValue();
+      goalInput.value = goalN;
+      goalMs = goalN * 60000;
+      modeSel.disabled = true;
+      startTime = lastKey;
+      goalInput.disabled = true;
+      raf = requestAnimationFrame(tick);
+    }
+  });
+
+  againBtn.addEventListener('click', function () {
+    end.classList.remove('show');
+    endState = null;
+    ta.disabled = false;
+    ta.value = '';
+    curWords = 0;
+    renderWords();
+    setHint('hintIdle');
+    saved.textContent = '';
+    saved.hidden = true;
+    goalInput.disabled = false;
+    modeSel.disabled = false;
+    setProgress(0);
+    ta.focus();
+  });
+
+})();
+</script>
+</body>
+</html>
