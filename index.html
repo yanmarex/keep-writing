@@ -3,6 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<script>try{var s=localStorage.getItem('tema');if(s==='light'||s==='dark')document.documentElement.setAttribute('data-theme',s);}catch(e){}</script>
 <title>Keep writing</title>
 <meta name="description" content="Minimalist writing app: keep typing or lose your text. Set a goal in minutes or words, then edit, copy or download your text when you reach it.">
 <link rel="icon" href="data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 100 100%22><text y=%22.9em%22 font-size=%2290%22>🖋️</text></svg>">
@@ -16,6 +17,7 @@
   --track: #dcd8cf;
   --overlay: #f3f1ec;
   color-scheme: light;
+  --gl: 42%;
   box-sizing: border-box;
   padding-top: env(safe-area-inset-top, 0px);
   padding-bottom: env(safe-area-inset-bottom, 0px);
@@ -23,12 +25,12 @@
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme="light"]) {
     --bg: #161a18; --text: #e8e6df; --muted: #8f968f; --accent: #8fc1b0;
-    --danger: #e2806a; --track: #2a302d; --overlay: #161a18; color-scheme: dark;
+    --danger: #e2806a; --track: #2a302d; --overlay: #161a18; color-scheme: dark; --gl: 62%;
   }
 }
 :root[data-theme="dark"] {
   --bg: #161a18; --text: #e8e6df; --muted: #8f968f; --accent: #8fc1b0;
-  --danger: #e2806a; --track: #2a302d; --overlay: #161a18; color-scheme: dark;
+  --danger: #e2806a; --track: #2a302d; --overlay: #161a18; color-scheme: dark; --gl: 62%;
 }
 html { scroll-padding-top: env(safe-area-inset-top, 0px); height: 100%; }
 * { box-sizing: border-box; }
@@ -48,7 +50,7 @@ textarea::placeholder { color: var(--muted); }
 .hint { font-family: system-ui, sans-serif; font-size: .85rem; color: var(--muted); padding-top: .5rem; }
 
 .end {
-  position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center;
+  position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; justify-content: safe center; overflow-y: auto;
   text-align: center; gap: .75rem; padding: 2rem; background: var(--overlay);
   opacity: 0; visibility: hidden; pointer-events: none; transition: opacity .35s ease-out, visibility 0s linear .35s;
 }
@@ -113,21 +115,21 @@ button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
   var T = {
     en: {
       title: 'Keep writing', words1: 'word', wordsN: 'words', goal: 'Goal', optMin: 'minutes', optWords: 'words',
-      goalType: 'Goal type', themeLight: 'Light theme', themeDark: 'Dark theme', langBtn: 'Español', full: 'Full screen', exitFull: 'Exit full screen', dl: 'Download .txt', dlDone: 'Downloaded',
+      goalType: 'Goal type', themeLight: 'Light theme', themeDark: 'Dark theme', langBtn: 'Español', full: 'Full screen', exitFull: 'Exit full screen', dl: 'Download .txt', dlDone: 'Downloaded', yourText: 'Your text',
       placeholder: 'Start writing. If you stop for 6 seconds, the session ends.',
       hintIdle: 'The timer starts with your first keystroke.', hintTyping: 'Keep writing.',
       over: 'Session over', done: 'Goal reached', again: 'New session', copy: 'Copy text', copied: 'Text copied',
-      manual: 'Text selected: copy it with Ctrl+C', wrote1: 'word written', wroteN: 'words written',
+      manual: 'Text selected: copy it with Ctrl/Cmd+C', wrote1: 'word written', wroteN: 'words written',
       lost: 'You stopped before reaching your goal and the text was lost.',
       kept: 'You can edit your text below. Copy or download it before starting another session.', 'in': 'in', inMin1: 'minute', inMinN: 'minutes'
     },
     es: {
       title: 'Escribe sin parar', words1: 'palabra', wordsN: 'palabras', goal: 'Meta', optMin: 'minutos', optWords: 'palabras',
-      goalType: 'Tipo de meta', themeLight: 'Tema claro', themeDark: 'Tema oscuro', langBtn: 'English', full: 'Pantalla completa', exitFull: 'Salir de pantalla completa', dl: 'Descargar .txt', dlDone: 'Descargado',
+      goalType: 'Tipo de meta', themeLight: 'Tema claro', themeDark: 'Tema oscuro', langBtn: 'English', full: 'Pantalla completa', exitFull: 'Salir de pantalla completa', dl: 'Descargar .txt', dlDone: 'Descargado', yourText: 'Tu texto',
       placeholder: 'Empieza a escribir. Si te detienes 6 segundos, la sesión termina.',
       hintIdle: 'El contador arranca con la primera tecla.', hintTyping: 'Sigue escribiendo.',
       over: 'Sesión terminada', done: 'Meta cumplida', again: 'Nueva sesión', copy: 'Copiar texto', copied: 'Texto copiado',
-      manual: 'Texto seleccionado: cópialo con Ctrl+C', wrote1: 'palabra escrita', wroteN: 'palabras escritas',
+      manual: 'Texto seleccionado: cópialo con Ctrl/Cmd+C', wrote1: 'palabra escrita', wroteN: 'palabras escritas',
       lost: 'Te detuviste antes de cumplir la meta y el texto se ha perdido.',
       kept: 'Puedes editar tu texto aquí abajo. Cópialo o descárgalo antes de empezar otra sesión.', 'in': 'en', inMin1: 'minuto', inMinN: 'minutos'
     }
@@ -165,9 +167,31 @@ button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
     var w = modeSel.value === 'words';
     goalInput.max = w ? 10000 : 60;
     goalInput.value = w ? 100 : 5;
+    saveGoal();
   });
+  function saveGoal() {
+    try {
+      localStorage.setItem('goalMode', modeSel.value);
+      localStorage.setItem('goalValue', String(goalValue()));
+    } catch (e) {}
+  }
+  goalInput.addEventListener('change', saveGoal);
+  try {
+    var gm = localStorage.getItem('goalMode');
+    var gv = parseInt(localStorage.getItem('goalValue'), 10);
+    if (gm === 'min' || gm === 'words') {
+      modeSel.value = gm;
+      goalInput.max = gm === 'words' ? 10000 : 60;
+      goalInput.value = gm === 'words' ? 100 : 5;
+      if (!isNaN(gv)) goalInput.value = gv;
+      goalInput.value = goalValue();
+    }
+  } catch (e) {}
+
   function setProgress(p) {
-    gfill.style.transform = 'scaleX(' + Math.min(1, Math.max(0, p)) + ')';
+    var q = Math.min(1, Math.max(0, p));
+    gfill.style.transform = 'scaleX(' + q + ')';
+    gfill.style.background = 'hsl(' + Math.round(10 + q * 130) + ', 65%, var(--gl))';
   }
 
   var hintKey = 'hintIdle', endState = null, endN = 0, endMins = 0, copyState = 'copy';
@@ -200,6 +224,7 @@ button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
     var a = document.querySelectorAll('[data-i18n]');
     for (var i = 0; i < a.length; i++) a[i].textContent = t(a[i].getAttribute('data-i18n'));
     ta.placeholder = t('placeholder');
+    saved.setAttribute('aria-label', t('yourText'));
     modeSel.setAttribute('aria-label', t('goalType'));
     langBtn.textContent = t('langBtn');
     renderWords();
@@ -437,6 +462,7 @@ button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
       byWords = modeSel.value === 'words';
       goalN = goalValue();
       goalInput.value = goalN;
+      saveGoal();
       goalMs = goalN * 60000;
       modeSel.disabled = true;
       startTime = lastKey;
